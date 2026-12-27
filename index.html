@@ -406,6 +406,15 @@ button { font-family: inherit; }
   gap: 10px;
   width: 100%;
 }
+.upload-status {
+  margin: -8px 0 14px;
+  min-height: 1.4em;
+  color: var(--muted);
+  font-size: clamp(11px, 1.6vh, 12px);
+  text-align: center;
+}
+.upload-status.ok { color: #2E7D5B; }
+.upload-status.error { color: #B06C16; }
 .btn-small {
   width: auto;
   min-width: 120px;
@@ -500,6 +509,7 @@ button { font-family: inherit; }
       <h2 id="winTitle">复原成功！</h2>
       <p class="win-stats" id="winStats">步数 0 · 用时 00:00</p>
       <p class="win-sub">九块校徽已完整复原</p>
+      <p class="upload-status hidden" id="uploadStatus" aria-live="polite"></p>
       <div class="win-buttons">
         <button type="button" id="winAgain" class="btn btn-primary btn-small">再来一局</button>
         <button type="button" id="winHome" class="btn btn-outline btn-small">返回首页</button>
@@ -535,6 +545,11 @@ button { font-family: inherit; }
 
   var $ = function (selector, root) { return (root || document).querySelector(selector); };
 
+  // 成绩上传配置：由构建脚本写入（publishable key 是公开密钥，可以放在网页里）。
+  var SUPABASE_URL = "https://nddtprseqopsmfyspfty.supabase.co";
+  var SUPABASE_ANON_KEY = "sb_publishable_jJObHaSHxBlbRcN0qfHEGQ_Vh6dnFzl";
+  var SCORES_ENABLED = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+
   var homeEl = $('#homeScreen');
   var gameEl = $('#gameScreen');
   var exitOverlay = $('#exitOverlay');
@@ -553,6 +568,7 @@ button { font-family: inherit; }
   var statsEl = $('#stats');
   var hintEl = $('#hint');
   var winStatsEl = $('#winStats');
+  var uploadStatusEl = $('#uploadStatus');
   var nailongImage = $('#nailongImage');
 
   // ---------- 棋盘模型 ----------
@@ -1034,6 +1050,33 @@ button { font-family: inherit; }
     window.scrollTo(0, 0);
   }
 
+  function submitScore() {
+    if (!SCORES_ENABLED) return;
+    uploadStatusEl.classList.remove('hidden', 'ok', 'error');
+    uploadStatusEl.textContent = '正在上传成绩…';
+    var payload = {
+      moves: state.moves,
+      seconds: Math.max(0, Math.round(state.elapsed))
+    };
+    fetch(SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/scores', {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal'
+      },
+      body: JSON.stringify(payload)
+    }).then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      uploadStatusEl.textContent = '成绩已上传';
+      uploadStatusEl.classList.add('ok');
+    }).catch(function () {
+      uploadStatusEl.textContent = '成绩上传失败（不影响继续游戏）';
+      uploadStatusEl.classList.add('error');
+    });
+  }
+
   function winGame() {
     if (state.won) return;
     state.won = true;
@@ -1049,7 +1092,7 @@ button { font-family: inherit; }
     winStatsEl.textContent = '步数 ' + state.moves + ' · 用时 ' + formatTime(state.elapsed);
     winOverlay.classList.remove('hidden');
     showHint('校徽已完整复原！', false, false);
-    // 以后接入成绩统计时，可以在这里提交 state.moves 和 state.elapsed。
+    submitScore();
     try { winAgain.focus({ preventScroll: true }); } catch (err) { winAgain.focus(); }
   }
 
