@@ -406,15 +406,6 @@ button { font-family: inherit; }
   gap: 10px;
   width: 100%;
 }
-.upload-status {
-  margin: -8px 0 14px;
-  min-height: 1.4em;
-  color: var(--muted);
-  font-size: clamp(11px, 1.6vh, 12px);
-  text-align: center;
-}
-.upload-status.ok { color: #2E7D5B; }
-.upload-status.error { color: #B06C16; }
 .btn-small {
   width: auto;
   min-width: 120px;
@@ -509,7 +500,6 @@ button { font-family: inherit; }
       <h2 id="winTitle">复原成功！</h2>
       <p class="win-stats" id="winStats">步数 0 · 用时 00:00</p>
       <p class="win-sub">九块校徽已完整复原</p>
-      <p class="upload-status hidden" id="uploadStatus" aria-live="polite"></p>
       <div class="win-buttons">
         <button type="button" id="winAgain" class="btn btn-primary btn-small">再来一局</button>
         <button type="button" id="winHome" class="btn btn-outline btn-small">返回首页</button>
@@ -568,7 +558,6 @@ button { font-family: inherit; }
   var statsEl = $('#stats');
   var hintEl = $('#hint');
   var winStatsEl = $('#winStats');
-  var uploadStatusEl = $('#uploadStatus');
   var nailongImage = $('#nailongImage');
 
   // ---------- 棋盘模型 ----------
@@ -1052,12 +1041,11 @@ button { font-family: inherit; }
 
   function submitScore() {
     if (!SCORES_ENABLED) return;
-    uploadStatusEl.classList.remove('hidden', 'ok', 'error');
-    uploadStatusEl.textContent = '正在上传成绩…';
     var payload = {
       moves: state.moves,
       seconds: Math.max(0, Math.round(state.elapsed))
     };
+    // 静默上传：页面不显示“上传中/已上传”等任何提示。
     fetch(SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/scores', {
       method: 'POST',
       headers: {
@@ -1066,15 +1054,10 @@ button { font-family: inherit; }
         'Content-Type': 'application/json',
         'Prefer': 'return=minimal'
       },
-      body: JSON.stringify(payload)
-    }).then(function (response) {
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      uploadStatusEl.textContent = '成绩已上传';
-      uploadStatusEl.classList.add('ok');
-    }).catch(function () {
-      uploadStatusEl.textContent = '成绩上传失败（不影响继续游戏）';
-      uploadStatusEl.classList.add('error');
-    });
+      body: JSON.stringify(payload),
+      // 即使玩家马上关闭页面/返回首页，浏览器也会尽量把请求发完。
+      keepalive: true
+    }).catch(function () { /* 静默失败，不影响游戏 */ });
   }
 
   function winGame() {
@@ -1164,6 +1147,14 @@ button { font-family: inherit; }
   }
 
   // ---------- 初始化 ----------
+  if (SCORES_ENABLED) {
+    // 提前和成绩服务器建立连接，减少通关时第一次上传的等待。
+    var preconnect = document.createElement('link');
+    preconnect.rel = 'preconnect';
+    preconnect.href = SUPABASE_URL;
+    preconnect.crossOrigin = 'anonymous';
+    document.head.appendChild(preconnect);
+  }
   updateNailongFrame();
   startNailongAnimation();
   updateBoardMetrics();
